@@ -29,7 +29,7 @@ from opendbc.car.tesla_ap1.steer_resync import Ap1SteerResync
 from opendbc.car.tesla_ap1.teslacan import TeslaCAN
 from opendbc.car.tesla_ap1 import ride_height
 from opendbc.car.tesla_ap1.slc_raise import cruise_set_mph
-from opendbc.car.tesla_ap1.toggles import enable_ic_integration
+from opendbc.car.tesla_ap1.toggles import enable_ic_integration, tinkla_buddy_enabled
 from opendbc.car.tesla_ap1.values import DBC, CANBUS, CAR, TeslaAp1SafetyFlags, is_ap1_family
 
 VisualAlert = structs.CarControl.HUDControl.VisualAlert
@@ -66,6 +66,7 @@ class CarController(CarControllerBase):
     # EnableICIntegration lives in a file: read it on the first step and then once a second (IC_TOGGLE_POLL_FRAMES),
     # not on every 100 Hz step. Turning the cluster off from Settings takes effect within a second.
     self.ic_on = False
+    self.tinkla_buddy = False
     self.ic_poll_left = 0
     # Model-derived cluster inputs (planned path, ICLanes fit, lead distance). modelV2 arrives at 20 Hz while this runs at
     # 100 Hz, so they are worked out once per new modelV2 message and reused until the next one. The frames carry the same
@@ -375,6 +376,7 @@ class CarController(CarControllerBase):
     """EnableICIntegration, read at most once a second (the first call reads it)."""
     if self.ic_poll_left <= 0:
       self.ic_on = enable_ic_integration(self.CP.carFingerprint)
+      self.tinkla_buddy = self.ic_on and tinkla_buddy_enabled()
       self.ic_poll_left = IC_TOGGLE_POLL_FRAMES
     self.ic_poll_left -= 1
     return self.ic_on
@@ -469,6 +471,7 @@ class CarController(CarControllerBase):
         right_blinker=bool(CC.rightBlinker),
         curvature=float(CC.actuators.curvature),
         ic_integration=ic_on,
+        tinkla_buddy=self.tinkla_buddy,
         model_path=model_path,
         lane_poly=lane_poly,
         lead_dist_m=self._lead_dist_for_cluster(enabled, ic_on, model),

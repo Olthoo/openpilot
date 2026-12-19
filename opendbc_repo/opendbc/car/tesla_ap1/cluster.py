@@ -273,6 +273,7 @@ class HudInputs:
   # as dig 30 (a logged dig=60 was 0.2 packing vs IC 0.4). Used so the dash
   # tracks an SLC raise without fake stalk on 0x45.
   cruise_set_mph: float | None = None
+  tinkla_buddy: bool = False
   # ICLanes (ic_lanes.py): DAS-unit C0..C3 from the near lane lines, sent as is
   # (no 2^n scale, C0 / C1 kept). None keeps the shipped model_path mapping.
   lane_poly: ModelPath | None = None
@@ -444,6 +445,15 @@ def build_autopilot_status(stock, h, stock_lanes, mode):
   v = dict(stock)
   stock_state = int(round(stock.get("autopilotStatus", 0)))
   if mode == "engaged":
+    if h.tinkla_buddy:
+      # Tinkla Buddy expects the fused sign in both 0x399 fields, in the car's
+      # original units. Only edit the outgoing copy, never the camera inputs.
+      limit = stock.get("DAS_fusedSpeedLimit", 0)
+      if 0 < limit < 150:
+        v["DAS_visionOnlySpeedLimit"] = limit
+        v["DAS_fleetSpeedState"] = 2  # FLEETSPEED_ACTIVE
+      else:
+        v["DAS_fleetSpeedState"] = 0  # unknown, unlimited or NONE
     # Tinkla: 5 while enabled. Stock already active (3..5) is left alone.
     if stock_state < AP_STATE_ACTIVE_MIN:
       v["autopilotStatus"] = AP_STATE_OPENPILOT
@@ -479,7 +489,7 @@ def build_das_status2(stock, h, mode):
       v["DAS_longCollisionWarning"] = LONG_FCW_VEHICLE
     # Overlay OP set on the IC set-speed digit (mph). DBC factor 0.4 matches
     # the IC (a logged dig=60 was packing 30 with legacy 0.2 → raw 150 →
-    # IC@0.4 showed 60). Stock fused/vision speed-limit fields stay untouched.
+    # IC@0.4 showed 60). The posted speed sign is on 0x399.
     # None => keep stock DAS_accSpeedLimit.
     if h.cruise_set_mph is not None and h.cruise_set_mph > 0:
       v["DAS_accSpeedLimit"] = float(h.cruise_set_mph)

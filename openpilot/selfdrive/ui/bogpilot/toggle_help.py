@@ -150,6 +150,11 @@ _add("DisableOpenpilotLongitudinal", "Disable openpilot Longitudinal Control",
           "and restart the car to bring them back. Can only be changed while the car is off. On an AP1 Model X this is the only "
           "longitudinal setting: off (the default) is openpilot longitudinal control, on is the car's own cruise control.",
      default="Off", default_param="DisableOpenpilotLongitudinal")
+_add("TinklaBuddy", "MCU1: Tinkla Buddy",
+     "Send the speed limit to Tinkla Buddy while openpilot is engaged. Requires Dash Cluster Integration.",
+     when="Turn on if your MCU1 has a Tinkla Buddy.",
+     note="Off keeps Tesla's original speed limit fields and leaves other cluster features unchanged. " + _OFFROAD,
+     default="Off")
 _add("EnableICIntegration", "Tesla AP1: Dash Cluster Integration",
      "Shows openpilot information on the Tesla instrument cluster. Turning it off stops all cluster messages, so the cluster stays "
      "completely stock.",

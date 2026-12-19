@@ -16,6 +16,7 @@ BUILD_INFO = "PreApBuild"
 PANDA_FIRMWARE = "PreApPandaFirmware"
 LONG = "DisableOpenpilotLongitudinal"
 CLUSTER = "EnableICIntegration"
+BUDDY = "TinklaBuddy"
 REGEN = "RegenComfortBrake"
 X_LONG = "AP1XOpenpilotLong"
 SIDE_CHECK = "AP1LeadSideCheck"
@@ -128,6 +129,7 @@ RADAR_DONOR_VIN_PROMPT = "Donor VIN"
 RADAR_DONOR_VIN_BAD = "A VIN is 17 letters or digits. Clear the box instead to use this car's own VIN."
 TITLES = {LONG: "Disable openpilot Longitudinal Control",
           CLUSTER: "Tesla AP1: Dash Cluster Integration",
+          BUDDY: "MCU1: Tinkla Buddy",
           REGEN: "Tesla AP1: Earlier, Gentler Regen Stops",
           SIDE_CHECK: "Tesla AP1: Ignore Radar Cars to the Side (Experimental)",
           STOPPED_GATE: "Tesla AP1: Brake for Stopped Cars the Radar Sees",
@@ -159,6 +161,8 @@ PEDAL_CALIBRATE_DESCRIPTION = ("Guided calibration. Put the car in Park with the
                                "Cancel leaves the current calibration unchanged.")
 DESCRIPTIONS = {
   LONG: AP1_DISABLE_LONG_DESCRIPTION,
+  BUDDY: ("Send speed limit data to Tinkla Buddy while openpilot is engaged. Requires Dash Cluster Integration. "
+          "Off keeps the original Tesla speed limit fields."),
   CLUSTER: "Show openpilot information on the Tesla dash cluster. Off leaves the cluster stock. Takes effect immediately.",
   X_LONG: ("Not shown. On an AP1 Model X, Disable openpilot Longitudinal Control is the only longitudinal setting, as on the "
            "Model S; the car no longer reads this file."),
@@ -236,6 +240,7 @@ class VehicleSettings:
     self.toggles, self.regen = toggles, regen_brake
     self.file_dir = Path(file_dir) if file_dir is not None else toggles.IC_INTEGRATION_DIR
     self.params_file = Path(params_file) if params_file is not None else toggles.DISABLE_OP_LONG_PATHS[1]
+    self.buddy_path = self.file_dir / BUDDY
     self.cluster_path = self.file_dir / CLUSTER if file_dir is not None else toggles._ic_integration_path
     self.regen_path = self.file_dir / REGEN if file_dir is not None else regen_brake._regen_comfort_path
     self.x_long_path = self.file_dir / X_LONG if file_dir is not None else toggles._ap1x_op_long_path
@@ -280,14 +285,14 @@ class VehicleSettings:
       return op_long and (is_x(cp) or (supported(cp) and not is_preap(cp)))
     if key == REGEN and is_x(cp):
       return bool(cp.openpilotLongitudinalControl)   # AP1 Model X: with openpilot longitudinal, as on the Model S
-    if key == CLUSTER and is_x(cp):
+    if key in (CLUSTER, BUDDY) and is_x(cp):
       return True                      # AP1 Model X: the same cluster frames as the Model S, long on or off
     if not supported(cp):
       return False
     if key == LONG:
       # This consumer exists only for tesla_ap1 (AP1 and Pre-AP), not generic CP long support.
       return not getattr(cp, "alphaLongitudinalAvailable", False)
-    if key == CLUSTER:
+    if key in (CLUSTER, BUDDY):
       return not is_preap(cp)          # AP1 cluster frames: Pre-AP never sends them
     if key == REGEN:
       return bool(cp.openpilotLongitudinalControl)   # AP1 Model S and Pre-AP (comfort regen v2); the AP1 Model X is handled above
@@ -689,6 +694,8 @@ class VehicleSettings:
       return preap_params.get_bool(key)
     if key == AUTO_HEIGHT:
       return self.ride_height.enabled(path=self.ah_path)           # default off; a saved LowerOnPark carries over
+    if key == BUDDY:
+      return self.toggles.tinkla_buddy_enabled(self.buddy_path)
     if key == SIDE_CHECK:
       return self.side_check.side_check_enabled(path=self.side_check_path)    # default off
     if key == STOPPED_GATE:
@@ -736,6 +743,8 @@ class VehicleSettings:
       self.ride_height.set_enabled(state, path=self.ah_path)
     elif key == X_LONG:
       self.toggles.set_ap1x_op_long(state, path=self.x_long_path)
+    elif key == BUDDY:
+      self.toggles.set_tinkla_buddy(state, self.buddy_path)
     elif key == CLUSTER:
       self.toggles.set_enable_ic_integration(state, path=self.cluster_path)
     elif key == REGEN:

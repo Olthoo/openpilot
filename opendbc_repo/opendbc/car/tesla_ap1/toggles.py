@@ -40,6 +40,19 @@ IC_INTEGRATION_PATH = IC_INTEGRATION_DIR / "EnableICIntegration"
 _ic_integration_path = IC_INTEGRATION_PATH
 
 
+def tinkla_buddy_enabled(path: Path | None = None) -> bool:
+  target = path if path is not None else IC_INTEGRATION_DIR / "TinklaBuddy"
+  try:
+    return target.read_text(encoding="utf-8", errors="replace").strip().lower() in ("1", "true", "on")
+  except OSError:
+    return False
+
+
+def set_tinkla_buddy(enabled: bool, path: Path) -> None:
+  path.parent.mkdir(parents=True, exist_ok=True)
+  path.write_text("1" if enabled else "0")
+
+
 def tesla_long_control(stored: str | bytes | None) -> str:
   """Return off, lateral_only, or full.
 

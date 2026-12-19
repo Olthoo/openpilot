@@ -22,6 +22,27 @@ def test_cluster_loads_the_ap1_dbc_the_platform_uses():
   assert os.path.exists(c._dbc_path())
 
 
+def test_tinkla_buddy_sign_tracks_fused_limit_only_while_engaged():
+  ctl = c.ClusterController()
+  for i, limit in enumerate((50, 80, 130, 45, 0, 150, 155), 1):
+    status = {"DAS_fusedSpeedLimit": limit, "DAS_visionOnlySpeedLimit": 0, "DAS_fleetSpeedState": 1}
+    frames = dict(ctl.update(_hud(cruise_set_mph=60, tinkla_buddy=True), {c.AUTOPILOT_STATUS: status}, i * 500_000_000))
+    data = frames[c.AUTOPILOT_STATUS]
+    assert data[7] == (0x99 + 3 + sum(data[:7])) & 0xff
+    got = c.unpack(c.AUTOPILOT_STATUS, data)
+    assert got["DAS_fusedSpeedLimit"] == limit
+    assert got["DAS_visionOnlySpeedLimit"] == (limit if 0 < limit < 150 else 0)
+    assert got["DAS_fleetSpeedState"] == (2 if 0 < limit < 150 else 0)
+    assert status["DAS_visionOnlySpeedLimit"] == 0
+    assert status["DAS_fleetSpeedState"] == 1
+    off = c.build_autopilot_status(status, _hud(), None, "engaged")
+    decoded = c.unpack(c.AUTOPILOT_STATUS, off.to_bytes(8, "little"))
+    assert all(decoded[key] == value for key, value in status.items())
+    post = c.build_autopilot_status(status, _hud(enabled=False, tinkla_buddy=True), None, "post")
+    decoded = c.unpack(c.AUTOPILOT_STATUS, post.to_bytes(8, "little"))
+    assert all(decoded[key] == value for key, value in status.items())
+
+
 def test_acc_speed_limit_factor_is_0_4():
   sig = c.SIGNALS[c.DAS_STATUS2]["DAS_accSpeedLimit"]
   assert (sig.start, sig.size, sig.factor, sig.offset) == (0, 10, 0.4, 0.0)

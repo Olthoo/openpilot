@@ -26,6 +26,20 @@ class TestPhase2Vehicle(unittest.TestCase):
     self.model = VehicleSettings(SimpleNamespace(put_bool=put_bool), lambda: self.cp, lambda: self.offroad,
                                  self.files, self.store)
 
+  def test_tinkla_buddy(self):
+    from openpilot.selfdrive.ui.bogpilot.phase2_vehicle import BUDDY, AP1_X, PREAP
+    for car in (AP1, AP1_X):
+      self.cp.carFingerprint = car
+      self.assertTrue(self.model.visible(BUDDY))
+      self.assertFalse(self.model.read(BUDDY))
+      self.assertTrue(self.model.write(BUDDY, True))
+      self.assertTrue(self.model.read(BUDDY))
+      self.assertTrue(self.model.write(BUDDY, False))
+      self.assertTrue(self.model.read(CLUSTER))
+    self.cp.carFingerprint = PREAP
+    self.assertFalse(self.model.visible(BUDDY))
+    self.assertFalse(self.model.write(BUDDY, True))
+
   def test_missing_defaults(self):
     self.assertFalse(self.model.read(LONG))
     self.assertTrue(self.model.read(CLUSTER))
