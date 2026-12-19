@@ -28,15 +28,19 @@ class TestPhase2Vehicle(unittest.TestCase):
 
   def test_tinkla_buddy(self):
     from openpilot.selfdrive.ui.bogpilot.phase2_vehicle import BUDDY, AP1_X, PREAP
-    for car in (AP1, AP1_X):
+    for car in (AP1, AP1_X, PREAP):
       self.cp.carFingerprint = car
       self.assertTrue(self.model.visible(BUDDY))
       self.assertFalse(self.model.read(BUDDY))
       self.assertTrue(self.model.write(BUDDY, True))
       self.assertTrue(self.model.read(BUDDY))
       self.assertTrue(self.model.write(BUDDY, False))
-      self.assertTrue(self.model.read(CLUSTER))
-    self.cp.carFingerprint = PREAP
+      if car == PREAP:
+        self.assertFalse(self.model.visible(CLUSTER))
+        self.assertIn("Panda", self.model.description(BUDDY))
+      else:
+        self.assertTrue(self.model.read(CLUSTER))
+    self.cp.carFingerprint = "UNKNOWN"
     self.assertFalse(self.model.visible(BUDDY))
     self.assertFalse(self.model.write(BUDDY, True))
 

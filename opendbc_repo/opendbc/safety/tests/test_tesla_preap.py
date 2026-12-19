@@ -341,6 +341,19 @@ class TestPreapTakeover(PreapCase):
 
 
 class TestPreapTx(PreapCase):
+  def test_buddy_only_allows_sign_payload(self):
+    from opendbc.car.tesla_ap1.preap.buddy import buddy_status
+    for limit in (0, 45, 80, 130):
+      data = buddy_status(limit, 15)
+      self.assertTrue(self.tx(pkt(0x399, data)))
+      for bus in (1, 2):
+        self.assertFalse(self.tx(pkt(0x399, data, bus)))
+      for bit in range(64):
+        bad = bytearray(data)
+        bad[bit // 8] ^= 1 << (bit % 8)
+        self.assertFalse(self.tx(pkt(0x399, bad)))
+
+
   def test_tx_whitelist_without_the_pedal_flag(self):
     allowed = {(0x488, 0), (0x214, 0), (0x45, 0)}
     for addr in (0x488, 0x214, 0x45, 0x551, 0x2b9, 0x399, 0x349, 0x389, 0x239, 0x560, 0x641, 0x553):

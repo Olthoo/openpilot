@@ -151,9 +151,9 @@ _add("DisableOpenpilotLongitudinal", "Disable openpilot Longitudinal Control",
           "longitudinal setting: off (the default) is openpilot longitudinal control, on is the car's own cruise control.",
      default="Off", default_param="DisableOpenpilotLongitudinal")
 _add("TinklaBuddy", "MCU1: Tinkla Buddy",
-     "Send the speed limit to Tinkla Buddy while openpilot is engaged. Requires Dash Cluster Integration.",
+     "AP1 requires Dash Cluster Integration and engagement. Pre-AP uses the Tesla map and requires Buddy-compatible Panda firmware.",
      when="Turn on if your MCU1 has a Tinkla Buddy.",
-     note="Off keeps Tesla's original speed limit fields and leaves other cluster features unchanged. " + _OFFROAD,
+     note="Off stops Pre-AP Buddy messages and keeps the original AP1 speed limit fields. " + _OFFROAD,
      default="Off")
 _add("EnableICIntegration", "Tesla AP1: Dash Cluster Integration",
      "Shows openpilot information on the Tesla instrument cluster. Turning it off stops all cluster messages, so the cluster stays "

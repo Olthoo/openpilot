@@ -145,6 +145,7 @@ class PreApCarState(CarStateBase):
     if self._retrofit_saved:
       self.stalk_retrofit.latch()
     # Fresh posted limit for the SetSpeedLimit engage set (m/s, 0 = unknown). Read by the card on the enable edge.
+    self.buddy_limit = 0
     self.engage_limit_ms = 0.0
     # The posted and engage limits are worked out only when a frame they read arrives or a freshness window runs out
     # (_speed_limit_due); otherwise the last result is published again.
@@ -568,6 +569,10 @@ class PreApCarState(CarStateBase):
         gps.get("UI_mppSpeedLimit"), gps.get("UI_mapSpeedLimitUnits"))
     else:
       self.engage_limit_ms = 0.0
+    # Reuse the freshness-checked map value in the original sign units.
+    units = gps.get("UI_mapSpeedLimitUnits")
+    scale = CV.MS_TO_KPH if units == 1 else CV.MS_TO_MPH
+    self.buddy_limit = round(self.engage_limit_ms * scale) if units in (0, 1) else 0
     self._sl_due = min(fresh_until_nanos(cp, "UI_driverAssistMapData"), fresh_until_nanos(cp, "UI_gpsVehicleSpeed"))
     self._sl_parser = cp
     self._sl_stamps = self._speed_limit_stamps(cp)

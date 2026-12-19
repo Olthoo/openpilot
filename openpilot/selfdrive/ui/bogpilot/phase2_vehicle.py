@@ -292,7 +292,9 @@ class VehicleSettings:
     if key == LONG:
       # This consumer exists only for tesla_ap1 (AP1 and Pre-AP), not generic CP long support.
       return not getattr(cp, "alphaLongitudinalAvailable", False)
-    if key in (CLUSTER, BUDDY):
+    if key == BUDDY:
+      return True  # AP1 and Pre-AP Model S
+    if key == CLUSTER:
       return not is_preap(cp)          # AP1 cluster frames: Pre-AP never sends them
     if key == REGEN:
       return bool(cp.openpilotLongitudinalControl)   # AP1 Model S and Pre-AP (comfort regen v2); the AP1 Model X is handled above
@@ -672,6 +674,9 @@ class VehicleSettings:
     return PREAP_LONG_TITLE if (key == LONG and is_preap(self.cp())) else TITLES[key]
 
   def description(self, key):
+    if key == BUDDY and is_preap(self.cp()):
+      return ("Send the Tesla map speed limit to Tinkla Buddy. Requires Panda firmware with Pre-AP Buddy support. "
+              "Off by default. No Dash Cluster Integration setting is needed.")
     if key == LONG and is_preap(self.cp()):
       return PREAP_LONG_DESCRIPTION
     if key == LONG and is_x(self.cp()):

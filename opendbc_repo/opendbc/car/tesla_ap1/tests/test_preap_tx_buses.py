@@ -11,7 +11,7 @@ from opendbc.car.tesla_ap1.tests.test_preap_full_demote import Car
 from opendbc.car.tesla_ap1.values import CANBUS
 
 # the CarController's possible TX: tesla_preap.h TESLA_PREAP_TX_MSGS without the radar UDS entry
-CAR_TX = {(0x488, 0), (0x214, 0), (0x45, 0), (0x551, 0), (0x551, 2), (0x560, 0)}
+CAR_TX = {(0x399, 0), (0x488, 0), (0x214, 0), (0x45, 0), (0x551, 0), (0x551, 2), (0x560, 0)}
 KEY = (10, 480)
 
 
@@ -71,3 +71,28 @@ def test_panda_never_puts_0x560_on_the_car(vin, controls_allowed):
     addr, dat, _ = tuple(create_radar_vin_msg(rec, vin, True, 0, 0))
     for bus in (0, 1, 2):
       assert not lib.safety_tx_hook(pkt(addr, bytearray(dat), bus)), (rec, bus)   # consumed (bus 0) or not allowed at all
+
+
+def test_buddy_switch_starts_and_stops_signs(monkeypatch, tmp_path):
+  from opendbc.car.tesla_ap1 import toggles
+  monkeypatch.setattr(toggles, "IC_INTEGRATION_DIR", tmp_path)
+  car = Car(pedal=True)
+  sends = []
+  update = car.ctl.update
+
+  def capture(cc, cs, nanos):
+    cs.buddy_limit = 80
+    result = update(cc, cs, nanos)
+    sends.extend(sd for sd in result[1] if _addr_bus(sd)[0] == 0x399)
+    return result
+
+  car.ctl.update = capture
+  for enabled in (False, True, False):
+    toggles.set_tinkla_buddy(enabled, tmp_path / "TinklaBuddy")
+    for _ in range(100):
+      car.step()
+    sends.clear()
+    for _ in range(100):
+      car.step()
+    assert len(sends) == (2 if enabled else 0)
+    assert all(sd.src == 0 and sd.dat[1:3] == bytes((16, 16)) for sd in sends)

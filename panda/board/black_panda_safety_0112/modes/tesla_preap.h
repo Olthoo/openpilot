@@ -340,6 +340,15 @@ static bool tesla_preap_tx_hook(const CANPacket_t *msg) {
   bool violation = false;
   const int addr = msg->addr;
 
+  if (addr == 0x399) {
+    // Pre-AP Buddy: only a speed sign, never an Autopilot state or other DAS request.
+    const uint8_t *d = msg->data;
+    const uint8_t fleet = (d[1] > 0U) ? 1U : 0U;
+    const uint8_t checksum = (uint8_t)(0x9CU + (2U * d[1]) + fleet + d[6]);
+    violation = (d[0] != 0U) || (d[1] >= 30U) || (d[2] != d[1]) || (d[3] != 0U) ||
+                (d[4] != 0U) || (d[5] != fleet) || ((d[6] & 0xFU) != 0U) || (d[7] != checksum);
+  }
+
   if ((uint32_t)addr == TESLA_PREAP_RADAR_VIN_ADDR) {
     // Host-to-panda donor config: consumed, never sent (NAP tesla_preap.h:771-775).
     tesla_preap_radar_apply_vin_msg(msg);
@@ -483,6 +492,7 @@ static safety_config tesla_preap_init_config(uint16_t param) {
   tesla_preap_pedal_wrong_counters = 0;
 
   static const CanMsg TESLA_PREAP_TX_MSGS[] = {
+    {0x399, 0, 8, .check_relay = false},  // MCU1 Buddy sign only
     {0x488, 0, 4, .check_relay = false},  // DAS_steeringControl
     {0x214, 0, 3, .check_relay = false},  // EPB_epasControl
     {0x45, 0, 8, .check_relay = false},   // STW_ACTN_RQ (cancel only)
