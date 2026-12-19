@@ -11,7 +11,7 @@ from opendbc.car.tesla_ap1.tests.test_preap_full_demote import Car
 from opendbc.car.tesla_ap1.values import CANBUS
 
 # the CarController's possible TX: tesla_preap.h TESLA_PREAP_TX_MSGS without the radar UDS entry
-CAR_TX = {(0x399, 0), (0x488, 0), (0x214, 0), (0x45, 0), (0x551, 0), (0x551, 2), (0x560, 0)}
+CAR_TX = {(0x239, 0), (0x309, 0), (0x3A9, 0), (0x399, 0), (0x488, 0), (0x214, 0), (0x45, 0), (0x551, 0), (0x551, 2), (0x560, 0)}
 KEY = (10, 480)
 
 

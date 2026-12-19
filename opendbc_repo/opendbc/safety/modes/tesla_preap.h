@@ -339,13 +339,39 @@ static bool tesla_preap_tx_hook(const CANPacket_t *msg) {
   bool violation = false;
   const int addr = msg->addr;
 
+  // MCU1 Buddy display only. An active icon requires a recent steering command and permission.
   if (addr == 0x399) {
-    // Pre-AP Buddy: only a speed sign, never an Autopilot state or other DAS request.
     const uint8_t *d = msg->data;
+    const bool active = (d[0] == 3U) && safety.controls_allowed && safety.tesla_preap_angle_active &&
+                        (safety_get_ts_elapsed(safety_ts, safety.tesla_preap_angle_active_ts) <= TESLA_PREAP_ANGLE_IDLE_US);
     const uint8_t fleet = (d[1] > 0U) ? 1U : 0U;
-    const uint8_t checksum = (uint8_t)(0x9CU + (2U * d[1]) + fleet + d[6]);
-    violation = (d[0] != 0U) || (d[1] >= 30U) || (d[2] != d[1]) || (d[3] != 0U) ||
+    const uint8_t checksum = (uint8_t)(0x9CU + d[0] + (2U * d[1]) + fleet + d[6]);
+    violation = ((d[0] != 1U) && !active) || (d[1] >= 30U) || (d[2] != d[1]) || (d[3] != 0U) ||
                 (d[4] != 0U) || (d[5] != fleet) || ((d[6] & 0xFU) != 0U) || (d[7] != checksum);
+  }
+
+  if (addr == 0x239) {
+    const uint8_t *d = msg->data;
+    const uint8_t usage = (uint8_t)(((d[0] & 1U) * 2U) + ((d[0] & 2U) * 4U));
+    violation = ((d[0] & 0xCU) != 0U) || ((d[0] >> 4) > 11U) || (d[1] > 160U) || (d[2] > 200U) ||
+                (d[3] > 250U) || (d[4] > 250U) || (d[5] > 250U) || (d[6] != usage) || ((d[7] & 0xFU) != 0U);
+  }
+
+  if (addr == 0x3A9) {
+    const uint8_t *d = msg->data;
+    // Road telemetry mux 0, neither / left / right / both. No crossing alerts.
+    const bool markers = ((d[1] == 63U) && (d[2] == 0U)) || ((d[1] == 251U) && (d[2] == 4U)) ||
+                         ((d[1] == 31U) && (d[2] == 19U)) || ((d[1] == 219U) && (d[2] == 23U));
+    violation = !markers || ((d[0] | d[3] | d[4] | d[5] | d[6] | d[7]) != 0U);
+  }
+
+  if (addr == 0x309) {
+    const uint8_t *d = msg->data;
+    // Mux 0, one vehicle with ID 1, never marked relevant for control, or an empty scene.
+    const bool empty = (d[0] | d[1] | d[2] | d[3]) == 0U;
+    const bool lead = (d[0] == 16U) && (d[1] >= 1U) && (d[1] <= 252U) &&
+                      ((d[2] & 0xFU) <= 14U) && ((d[3] >> 3) == 1U);
+    violation = (!empty && !lead) || ((d[4] | d[5] | d[6] | d[7]) != 0U);
   }
 
   if ((uint32_t)addr == TESLA_PREAP_RADAR_VIN_ADDR) {
@@ -491,7 +517,10 @@ static safety_config tesla_preap_init_config(uint16_t param) {
   safety.tesla_preap_pedal_wrong_counters = 0;
 
   static const CanMsg TESLA_PREAP_TX_MSGS[] = {
-    {0x399, 0, 8, .check_relay = false},  // MCU1 Buddy sign only
+    {0x399, 0, 8, .check_relay = false},  // MCU1 Buddy status
+    {0x239, 0, 8, .check_relay = false},  // lane geometry
+    {0x3A9, 0, 8, .check_relay = false},  // road markers
+    {0x309, 0, 8, .check_relay = false},  // lead object
     {0x488, 0, 4, .check_relay = false},  // DAS_steeringControl
     {0x214, 0, 3, .check_relay = false},  // EPB_epasControl
     {0x45, 0, 8, .check_relay = false},   // STW_ACTN_RQ (cancel only)

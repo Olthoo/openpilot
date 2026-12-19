@@ -1,8 +1,102 @@
-"""Pre-AP MCU1 speed sign only. No simulated engagement or steering command."""
+"""Pre-AP MCU1 display frames. No steering, pedal, body or cruise commands."""
+import math
+
+from opendbc.car.tesla_ap1 import cluster as ic
+from opendbc.car.tesla_ap1.ic_lanes import lane_poly_from_model_v2, path_poly_unscaled
 
 
-def buddy_status(limit: int, counter: int) -> bytes:
-  # 0x399 uses 5 km/h or mph per step. Clear unknown and unrepresentable signs.
+def buddy_status(limit: int, counter: int, active=False) -> bytes:
   raw = limit // 5 if 0 < limit < 150 and limit % 5 == 0 else 0
-  data = bytes((0, raw, raw, 0, 0, int(raw > 0), (counter & 15) << 4))
-  return data + bytes(((0x99 + 3 + sum(data)) & 255,))
+  # Active steering only. State 5 would also claim Navigate on Autopilot.
+  state = ic.AP_STATE_ACTIVE_MIN if active else ic.AP_STATE_UNAVAILABLE
+  data = bytes((state, raw, raw, 0, 0, int(raw > 0), (counter & 15) << 4))
+  return data + bytes((ic.tesla_checksum(0x399, data),))
+
+
+def lane_frames(model, counter):
+  """DAS_lanes and road-marking telemetry. Clear each side independently."""
+  left = right = False
+  width = 3.7
+  path = None
+  if model is not None:
+    try:
+      probs = model.laneLineProbs
+      left, right = (0.45 < float(probs[i]) <= 1.0 for i in (1, 2))
+      if left and right:
+        path = lane_poly_from_model_v2(model)
+        if path is not None:
+          a, b = model.laneLines[1], model.laneLines[2]
+          i = min(range(len(a.x)), key=lambda j: abs(a.x[j] - 20))
+          measured = abs(a.y[i] - b.y[i])
+          if 2.4 <= measured <= 5.5:
+            width = measured
+      if path is None:
+        path = path_poly_unscaled(model)
+    except (AttributeError, IndexError, TypeError, ValueError, ArithmeticError):
+      path = None
+  if path is None:
+    left = right = False
+    path = ic.ModelPath(0, 0, 0, 0, 0)
+  values = {"DAS_virtualLaneWidth": width, "DAS_virtualLaneViewRange": path.view_range_m,
+            "DAS_virtualLaneC0": path.c0, "DAS_virtualLaneC1": path.c1,
+            "DAS_virtualLaneC2": path.c2, "DAS_virtualLaneC3": path.c3}
+  for side, visible in (("left", left), ("right", right)):
+    values[f"DAS_{side}LaneExists"] = int(visible)
+    values[f"DAS_{side}LineUsage"] = 2 * int(visible)
+  word = ic.pack(ic.DAS_LANES, ic.SIGNALS[ic.DAS_LANES], values)
+  # Unity DAS_telemetry mux 0: lane type 3/7, quality 3/0, color 1/0.
+  types = (3 if left else 7) | ((3 if right else 7) << 3)
+  road = bytes((0, types | (192 if left else 0), (4 if left else 0) | (19 if right else 0), 0, 0, 0, 0, 0))
+  return ic.finish(ic.DAS_LANES, word, counter), road, path.c0
+
+
+def lead_frame(radar, model, speed, offset):
+  """Unity DAS_object mux 0, one display-only object. A negative detection clears it."""
+  try:
+    if radar is not None:
+      lead = radar.leadOne
+      if not lead.status:
+        return bytes(8)
+      dx, dy, dv = lead.dRel, offset - lead.yRel, lead.vRel
+    elif ic.lead_distance_from_model_v2(model) is not None:
+      lead = model.leadsV3[0]
+      # Same camera-to-bumper offset and coordinate convention as radard.
+      dx, dy, dv = lead.x[0] - 1.52, offset + lead.y[0], lead.v[0] - speed
+    else:
+      return bytes(8)
+    if not (0.5 <= dx <= 126 and -22.05 <= dy <= 22.4 and math.isfinite(dv)):
+      return bytes(8)
+    vx = round((max(-30, min(26, dv)) + 30) / 4)
+    y = round((dy + 22.05) / 0.35)
+    word = (2 << 3) | (round(dx * 2) << 8) | (vx << 16) | (y << 20) | (1 << 27)
+    return word.to_bytes(8, "little")
+  except (AttributeError, IndexError, TypeError, ValueError, ArithmeticError):
+    return bytes(8)
+
+
+class BuddyDisplay:
+  def __init__(self):
+    self.enabled = False
+    self.active = False
+    self.counter = 0
+
+  def update(self, frame, enabled, active, limit, speed, provider):
+    frames = []
+    active = bool(enabled and active)
+    clearing = self.enabled and not enabled
+    if enabled != self.enabled or active != self.active or (enabled and frame % 50 == 0):
+      frames.append((0x399, buddy_status(limit if enabled else 0, self.counter, active)))
+      self.counter = (self.counter + 1) % 16
+    self.enabled = enabled
+    self.active = active
+    if clearing or (enabled and frame % 10 == 0):
+      try:
+        model, radar = provider() if enabled and provider else (None, None)
+        lanes, road, offset = lane_frames(model, frame // 10)
+        lead = lead_frame(radar, model, speed, offset)
+      except Exception:
+        # A bad display sample must never suppress control frames or an AP-off update.
+        lanes, road, _ = lane_frames(None, frame // 10)
+        lead = bytes(8)
+      frames.extend(((0x239, lanes), (0x3A9, road), (0x309, lead)))
+    return frames

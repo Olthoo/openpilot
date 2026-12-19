@@ -130,6 +130,9 @@ class Car:
     if self.CP.carFingerprint == "TESLA_PREAP_MODELS":
       from openpilot.selfdrive.car import preap_aol
       preap_aol.install(self.CP)   # Pre-AP double pull rides AOL only while the AOL lane says it may; nothing is enabled here
+    self.buddy_sm = None
+    if self.CP.carFingerprint == "TESLA_PREAP_MODELS" and self.CI.CC is not None:
+      self.CI.CC.buddy_provider = self._buddy_inputs
     self.ap1_model = None
     if self.CP.brand == "tesla_ap1" and self.CP.carFingerprint != "TESLA_PREAP_MODELS" and self.CI.CC is not None:
       self.ap1_model = messaging.SubMaster(["modelV2"])
@@ -265,6 +268,19 @@ class Car:
     # Once per drive: the longitudinal mode this car started in (openpilot / stock; on the AP1 Model X, X long on / off).
     from openpilot.selfdrive.car.bogpilot_long_mode import log_long_mode
     log_long_mode(self.CP)
+
+  def _buddy_inputs(self):
+    # Subscribe only on the first enabled Pre-AP display update. Check both sources independently.
+    if self.buddy_sm is None:
+      self.buddy_sm = messaging.SubMaster(["modelV2", "radarState"], frequency=10)
+    sm = self.buddy_sm
+    sm.update(0)
+    now = time.monotonic_ns()
+
+    def fresh(name):
+      return sm[name] if sm.valid[name] and sm.alive[name] and 0 <= now - sm.logMonoTime[name] <= 300_000_000 else None
+
+    return fresh("modelV2"), fresh("radarState")
 
   def state_update(self) -> tuple[car.CarState, structs.RadarDataT | None]:
     """carState update loop, driven by can"""

@@ -17,7 +17,7 @@ from opendbc.car import Bus
 from opendbc.car.can_definitions import CanData
 from opendbc.car.carlog import carlog
 from opendbc.car.tesla_ap1.toggles import tinkla_buddy_enabled
-from opendbc.car.tesla_ap1.preap.buddy import buddy_status
+from opendbc.car.tesla_ap1.preap.buddy import BuddyDisplay
 from opendbc.car.interfaces import CarControllerBase
 from opendbc.car.tesla_ap1.actuator_plan import apply_std_steer_angle_limits
 from opendbc.car.tesla_ap1.engage_ramp import Ap1EngageSteerRamp
@@ -45,6 +45,8 @@ class PreApCarController(CarControllerBase):
   def __init__(self, dbc_names, CP):
     super().__init__(dbc_names, CP)
     self.buddy_enabled = False
+    self.buddy = BuddyDisplay()
+    self.buddy_provider = None
     self.apply_angle_last = 0
     self.packer = CANPacker(dbc_names[Bus.chassis])
     self.pt_packer = CANPacker(DBC[CP.carFingerprint][Bus.pt])
@@ -190,12 +192,13 @@ class PreApCarController(CarControllerBase):
       self.frame, bool(CC.enabled), bool(CC.latActive), link=getattr(CS, "preap_link", None),
       fsm_engaged=int(getattr(CS, "preap_fsm_mode", 0)) in ENGAGED_MODES))
 
-    # No stock Mobileye on Pre-AP. Send only the 2 Hz sign, independently of AP1 cluster substitution.
     if self.frame % 100 == 0:
       self.buddy_enabled = tinkla_buddy_enabled()
-    if self.buddy_enabled and self.frame % 50 == 0:
-      data = buddy_status(getattr(CS, "buddy_limit", 0), self.frame // 50)
-      can_sends.append(CanData(0x399, data, CANBUS.chassis))
+    if self.buddy_enabled or self.buddy.enabled:
+      active = bool(CC.enabled and lat_active and self.ap1_cmd_deg is not None)
+      frames = self.buddy.update(self.frame, self.buddy_enabled, active, getattr(CS, "buddy_limit", 0),
+                                 CS.out.vEgo, self.buddy_provider)
+      can_sends.extend(CanData(addr, data, CANBUS.chassis) for addr, data in frames)
 
     new_actuators = actuators.as_builder()
     new_actuators.steeringAngleDeg = float(self.apply_angle_last)

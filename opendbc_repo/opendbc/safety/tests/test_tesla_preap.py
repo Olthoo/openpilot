@@ -341,7 +341,19 @@ class TestPreapTakeover(PreapCase):
 
 
 class TestPreapTx(PreapCase):
-  def test_buddy_only_allows_sign_payload(self):
+  def test_buddy_display_only(self):
+    from opendbc.car.tesla_ap1.preap.buddy import buddy_status
+    self.assertFalse(self.tx(pkt(0x399, buddy_status(80, 1, True))))
+    for addr, data, invalid_bit in ((0x239, [0x53, 50, 100, 125, 125, 125, 10, 0], 2),
+                                    (0x309, [16, 40, 0xf8, 11, 0, 0, 0, 0], 7),
+                                    (0x3A9, [0, 219, 23, 0, 0, 0, 0, 0], 0)):
+      self.assertTrue(self.tx(pkt(addr, data)))
+      self.assertFalse(self.tx(pkt(addr, data, 1)))
+      self.assertFalse(self.tx(pkt(addr, data, 2)))
+      data[0] ^= 1 << invalid_bit
+      self.assertFalse(self.tx(pkt(addr, data)))
+
+  def test_buddy_sign_payload(self):
     from opendbc.car.tesla_ap1.preap.buddy import buddy_status
     for limit in (0, 45, 80, 130):
       data = buddy_status(limit, 15)

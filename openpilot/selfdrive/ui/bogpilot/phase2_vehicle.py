@@ -675,8 +675,8 @@ class VehicleSettings:
 
   def description(self, key):
     if key == BUDDY and is_preap(self.cp()):
-      return ("Send the Tesla map speed limit to Tinkla Buddy. Requires Panda firmware with Pre-AP Buddy support. "
-              "Off by default. No Dash Cluster Integration setting is needed.")
+      return ("Show lane markings, the lead vehicle, steering status and the map speed limit on Tinkla Buddy. "
+              "Requires compatible Pre-AP Panda firmware. Off by default.")
     if key == LONG and is_preap(self.cp()):
       return PREAP_LONG_DESCRIPTION
     if key == LONG and is_x(self.cp()):
