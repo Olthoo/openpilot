@@ -275,7 +275,7 @@ class Car:
   def _buddy_inputs(self):
     # Subscribe only on the first enabled Pre-AP display update. Check both sources independently.
     if self.buddy_sm is None:
-      self.buddy_sm = messaging.SubMaster(["modelV2", "radarState"], frequency=10)
+      self.buddy_sm = messaging.SubMaster(["modelV2", "radarState", "selfdriveState"], frequency=10)
     sm = self.buddy_sm
     sm.update(0)
     now = time.monotonic_ns()
@@ -443,7 +443,7 @@ class Car:
     from opendbc.car.tesla_ap1.preap.panda_link import LinkInput, scan_echoes
     echoes = scan_echoes(can_list)
     if getattr(self, "buddy_monitor", None) is not None and getattr(self.CI.CC, "buddy_enabled", False):
-      self.buddy_monitor.update(can_list)
+      self.buddy_monitor.update(can_list, lateral=self.CC_prev.latActive)
     valid = bool(self.sm.valid["pandaStates"])
     pss = list(self.sm["pandaStates"]) if self.sm.seen["pandaStates"] else []
     sample = self.sm.logMonoTime["pandaStates"]
@@ -574,6 +574,11 @@ class Car:
     if self.sm.all_alive(['carControl']):
       # send car controls over can
       now_nanos = self.can_log_mono_time if REPLAY else int(time.monotonic() * 1e9)
+      if self.buddy_sm is not None:
+        sm = self.buddy_sm
+        name = "selfdriveState"
+        age = time.monotonic_ns() - sm.logMonoTime[name]
+        self.CI.CC.buddy_available = bool(sm.valid[name] and sm.alive[name] and 0 <= age <= 300_000_000 and sm[name].engageable)
       self.last_actuators_output, can_sends = self.CI.apply(CC, now_nanos)
       if getattr(self, "preap_vin_read", None) is not None:
         # Manual, disengaged-only, read-only F190 (never started here by itself). Engaged = openpilot enabled, lateral active,

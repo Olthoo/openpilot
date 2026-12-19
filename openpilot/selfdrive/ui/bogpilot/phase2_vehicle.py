@@ -963,7 +963,8 @@ def create_vehicle_settings_layout(params=None):
       attach_help(self.drive_height_row, AUTO_HEIGHT_DRIVE)
       buddy_row = text_item(lambda: tr("Buddy CAN"), self._buddy_status,
                             lambda: tr("Panda confirmations over three seconds. 6/6 means all six message types were sent. "
-                                       "Lanes, lead and AP indicate active data. This does not confirm reception by the Buddy."))
+                                       "Lanes, lead and AP indicate active data. LAT lists active display messages sent or rejected during "
+                                       "lateral requests since card started. This does not confirm reception by the Buddy."))
       ordered = {}
       for key, row in self.rows.items():
         ordered[key] = row

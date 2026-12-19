@@ -353,6 +353,32 @@ class TestPreapTx(PreapCase):
       data[0] ^= 1 << invalid_bit
       self.assertFalse(self.tx(pkt(addr, data)))
 
+  def test_buddy_active_requires_current_steering(self):
+    from opendbc.car.tesla_ap1.preap.buddy import buddy_status, buddy_summary
+    frames = ((0x399, buddy_status(80, 1, True)), (0x659, buddy_summary(True, 80, 20, 25, True)))
+    self.engage()
+    for addr, data in frames:
+      self.assertFalse(self.tx(pkt(addr, data)))
+    self.assertTrue(self.tx(steer(0, ctype=1)))
+    for addr, data in frames:
+      self.assertTrue(self.tx(pkt(addr, data)))
+    self.assertTrue(self.tx(steer(0, ctype=0)))
+    for addr, data in frames:
+      self.assertFalse(self.tx(pkt(addr, data)))
+
+  def test_buddy_idle_states(self):
+    from opendbc.car.tesla_ap1.preap.buddy import buddy_status, buddy_summary
+    l.set_controls_allowed(False)
+    for available in (False, True):
+      status = buddy_status(80, 1, available=available)
+      summary = buddy_summary(False, 80, 20, 25, True, available=available)
+      self.assertTrue(self.tx(pkt(0x399, status)))
+      self.assertTrue(self.tx(pkt(0x659, summary)))
+      for idx, bit in ((0, 128), (2, 2), (5, 32), (7, 128)):
+        bad = bytearray(summary)
+        bad[idx] ^= bit
+        self.assertFalse(self.tx(pkt(0x659, bad)))
+
   def test_buddy_summary_and_secondary_status(self):
     from opendbc.car.tesla_ap1.preap.buddy import buddy_status2, buddy_summary
     summary = buddy_summary(False, 80, 20, 25, True)
@@ -392,7 +418,10 @@ class TestPreapTx(PreapCase):
           d[0] = 1
         l.set_controls_allowed(False)
         ok = self.tx(pkt(addr, d, bus))
-        if (addr, bus) not in allowed:
+        if (addr, bus) == (0x239, 0):
+          # The empty lane display is valid without the pedal flag.
+          self.assertTrue(ok)
+        elif (addr, bus) not in allowed:
           self.assertFalse(ok, (hex(addr), bus))
 
   def test_steering_none_ok_and_enabled_needs_controls(self):

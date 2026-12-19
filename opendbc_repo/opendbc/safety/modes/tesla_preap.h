@@ -346,8 +346,8 @@ static bool tesla_preap_tx_hook(const CANPacket_t *msg) {
                         (safety_get_ts_elapsed(safety_ts, safety.tesla_preap_angle_active_ts) <= TESLA_PREAP_ANGLE_IDLE_US);
     if (addr == 0x659) {
       // Only the Buddy summary. No pedal, steering angle, steering enable or AP-disable request.
-      const bool idle = (d[0] == 2U) && (d[2] == 0x20U);
-      const bool engaged = steering && (d[0] == 0x83U) && (d[2] == 0x22U);
+      const bool idle = ((d[0] == 1U) || (d[0] == 2U)) && (d[2] == 0x20U);
+      const bool engaged = steering && (d[0] == 0x85U) && (d[2] == 0x22U);
       violation = (!idle && !engaged) || (d[1] > 250U) || (d[3] != 0x80U) || (d[4] > 250U) ||
                   (d[5] > 31U) || (d[6] != 0U) || (d[7] != 0x40U);
     } else if (addr == 0x389) {
@@ -356,10 +356,10 @@ static bool tesla_preap_tx_hook(const CANPacket_t *msg) {
       violation = (((uint32_t)d[0] + ((uint32_t)d[1] << 8)) > 783U) || (d[2] != 0U) || (d[3] != 4U) ||
                   !state_ok || (d[5] != 128U) || ((d[6] & 15U) != 15U) || (d[7] != check);
     } else {
-      const bool active = (d[0] == 3U) && steering;
+      const bool active = (d[0] == 5U) && steering;
       const uint8_t fleet = (d[1] > 0U) ? 1U : 0U;
       const uint8_t checksum = (uint8_t)(0x9CU + d[0] + (2U * d[1]) + fleet + d[6]);
-      violation = ((d[0] != 1U) && !active) || (d[1] >= 30U) || (d[2] != d[1]) || (d[3] != 0U) ||
+      violation = ((d[0] != 1U) && (d[0] != 2U) && !active) || (d[1] >= 30U) || (d[2] != d[1]) || (d[3] != 0U) ||
                   (d[4] != 0U) || (d[5] != fleet) || ((d[6] & 0xFU) != 0U) || (d[7] != checksum);
     }
   }

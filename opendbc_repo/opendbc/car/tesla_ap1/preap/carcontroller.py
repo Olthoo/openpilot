@@ -47,6 +47,7 @@ class PreApCarController(CarControllerBase):
     self.buddy_enabled = False
     self.buddy = BuddyDisplay()
     self.buddy_provider = None
+    self.buddy_available = False
     self.apply_angle_last = 0
     self.packer = CANPacker(dbc_names[Bus.chassis])
     self.pt_packer = CANPacker(DBC[CP.carFingerprint][Bus.pt])
@@ -199,7 +200,8 @@ class PreApCarController(CarControllerBase):
       hud = getattr(CC, "hudControl", None)
       cruise = float(getattr(hud, "setSpeed", 0.0)) if getattr(hud, "speedVisible", False) else 0.0
       frames = self.buddy.update(self.frame, self.buddy_enabled, active, getattr(CS, "buddy_limit", 0),
-                                 CS.out.vEgo, self.buddy_provider, cruise, getattr(CS, "buddy_metric", True))
+                                 CS.out.vEgo, self.buddy_provider, cruise, getattr(CS, "buddy_metric", True),
+                                 available=self.buddy_available and not CC.enabled and not CC.latActive)
       can_sends.extend(CanData(addr, data, CANBUS.chassis) for addr, data in frames)
 
     new_actuators = actuators.as_builder()

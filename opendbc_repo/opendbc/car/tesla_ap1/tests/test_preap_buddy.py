@@ -49,7 +49,7 @@ def test_display_cadence_and_immediate_disengagement():
   for address in (0x239, 0x309, 0x3A9):
     assert sum(address in f for f in frames) == 10
   assert sum(0x399 in f for f in frames) == 2
-  assert frames[0][0x399][:3] == bytes((3, 16, 16))
+  assert frames[0][0x399][:3] == bytes((5, 16, 16))
   off = dict(display.update(101, True, False, 80, 20, None))
   assert off[0x399][:3] == bytes((1, 16, 16))
   clear = dict(display.update(110, False, False, 80, 20, lambda: (model, None)))
@@ -73,12 +73,24 @@ def test_unity_summary_status_and_clearing():
   display = BuddyDisplay()
   first = dict(display.update(0, True, True, 80, 20, None, 25, True))
   assert set(first) == {0x239, 0x309, 0x389, 0x399, 0x3A9, 0x659}
-  assert first[0x659] == bytes((0x83, 72, 0x22, 128, 90, 16, 0, 64))
+  assert first[0x659] == bytes((0x85, 72, 0x22, 128, 90, 16, 0, 64))
   assert first[0x389][-1] == ic.tesla_checksum(0x389, first[0x389])
   assert int.from_bytes(first[0x389][:2], "little") == 280
   imperial = dict(display.update(10, True, True, 45, 20, None, 25, False))
   assert imperial[0x659][1] == 45 and imperial[0x659][4] == 56
   off = dict(display.update(11, False, False, 80, 20, None, 25))
-  assert off[0x659] == bytes((2, 0, 32, 128, 0, 0, 0, 64))
+  assert off[0x659] == bytes((1, 0, 32, 128, 0, 0, 0, 64))
   assert off[0x389][:2] == bytes(2)
   assert not display.update(20, False, False, 0, 0, None)
+
+
+def test_buddy_status_transitions():
+  display = BuddyDisplay()
+  for frame, (enabled, available, active, expected) in enumerate((
+    (True, False, False, 1), (True, True, False, 2), (True, True, True, 5),
+    (True, True, False, 2), (True, False, False, 1), (True, True, False, 2), (False, True, False, 1),
+  )):
+    data = dict(display.update(frame, enabled, active, 80, 20, None, available=available))
+    assert data[0x399][0] == data[0x659][0] & 15 == expected
+    assert data[0x399][7] == ic.tesla_checksum(0x399, data[0x399][:7])
+    assert data[0x659][6:] == bytes((0, 64))

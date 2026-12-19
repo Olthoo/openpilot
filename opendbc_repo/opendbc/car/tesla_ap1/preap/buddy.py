@@ -5,15 +5,22 @@ from opendbc.car.tesla_ap1 import cluster as ic
 from opendbc.car.tesla_ap1.ic_lanes import lane_poly_from_model_v2, path_poly_unscaled
 
 
-def buddy_status(limit: int, counter: int, active=False) -> bytes:
+def display_state(active, available):
+  # BogGyver tesla_unity_dev HUD_module uses one status for DAS and the legacy summary.
+  # Unity uses 5 for openpilot on the legacy display. Tesla labels this state ACTIVE_NAVIGATE_ON_AUTOPILOT.
+  if active:
+    return ic.AP_STATE_OPENPILOT
+  return ic.AP_STATE_AVAILABLE if available else ic.AP_STATE_UNAVAILABLE
+
+
+def buddy_status(limit: int, counter: int, active=False, available=False) -> bytes:
   raw = limit // 5 if 0 < limit < 150 and limit % 5 == 0 else 0
-  # Active steering only. State 5 would also claim Navigate on Autopilot.
-  state = ic.AP_STATE_ACTIVE_MIN if active else ic.AP_STATE_UNAVAILABLE
+  state = display_state(active, available)
   data = bytes((state, raw, raw, 0, 0, int(raw > 0), (counter & 15) << 4))
   return data + bytes((ic.tesla_checksum(0x399, data),))
 
 
-def buddy_summary(active, limit, speed, cruise, metric):
+def buddy_summary(active, limit, speed, cruise, metric, available=False):
   """Legacy MCU1 summary, 0x659. The steering and pedal enable bits stay clear."""
   factor = 3.6 if metric else 3.6 / 1.609344
 
@@ -22,7 +29,7 @@ def buddy_summary(active, limit, speed, cruise, metric):
 
   # Unity packs the low five bits of the physical sign in this legacy field.
   # The full sign is transmitted separately in 0x399.
-  return bytes((0x83 if active else 2, digit(speed), 0x22 if active else 0x20, 0x80,
+  return bytes((display_state(active, available) | (0x80 if active else 0), digit(speed), 0x22 if active else 0x20, 0x80,
                 digit(cruise), limit & 31 if 0 < limit < 150 else 0, 0, 0x40))
 
 
@@ -100,22 +107,25 @@ class BuddyDisplay:
     self.enabled = False
     self.active = False
     self.counter = 0
+    self.available = False
 
-  def update(self, frame, enabled, active, limit, speed, provider, cruise=0.0, metric=True):
+  def update(self, frame, enabled, active, limit, speed, provider, cruise=0.0, metric=True, available=False):
     frames = []
     active = bool(enabled and active)
+    available = bool(enabled and available and not active)
     clearing = self.enabled and not enabled
-    changed = enabled != self.enabled or active != self.active
+    changed = enabled != self.enabled or active != self.active or available != self.available
     if not enabled:
       limit = speed = cruise = 0
     if changed or (enabled and frame % 50 == 0):
-      frames.append((0x399, buddy_status(limit if enabled else 0, self.counter, active)))
+      frames.append((0x399, buddy_status(limit if enabled else 0, self.counter, active, available)))
       frames.append((0x389, buddy_status2(active, cruise, self.counter)))
       self.counter = (self.counter + 1) % 16
     if changed or (enabled and frame % 10 == 0):
-      frames.append((0x659, buddy_summary(active, limit, speed, cruise, metric)))
+      frames.append((0x659, buddy_summary(active, limit, speed, cruise, metric, available)))
     self.enabled = enabled
     self.active = active
+    self.available = available
     if clearing or (enabled and frame % 10 == 0):
       try:
         model, radar = provider() if enabled and provider else (None, None)

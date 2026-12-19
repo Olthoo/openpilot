@@ -1,3 +1,10 @@
+> [!WARNING]
+> **Pre-AP Buddy development sources only. Do not install or flash this branch.**
+> The bundled Panda binary predates the display changes and fails the firmware identity check.
+> Rebuild and verify the matching firmware and libpanda per [BUILD_IDENTITY.md](panda/BUILD_IDENTITY.md) before release.
+> The Buddy display mapping is unverified on MCU1. State 5 is labelled Navigate on Autopilot by Tesla.
+> It represents active openpilot lateral control here and does not provide navigation.
+
 <div align="center">
 
 <picture>

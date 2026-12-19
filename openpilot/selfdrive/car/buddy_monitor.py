@@ -13,12 +13,22 @@ class BuddyMonitor:
     self.sent = set()
     self.rejected = set()
     self.items = set()
+    self.lateral_seen = False
+    self.active_sent = set()
+    self.active_rejected = set()
 
-  def update(self, can_list, path=STATUS):
+  def update(self, can_list, path=STATUS, *, lateral=False):
+    # Keep evidence for this card session across idle windows. A lateral
+    # request can be suppressed by the controller before reaching Panda.
+    self.lateral_seen |= lateral
     for _, msgs in can_list:
       for addr, data, src in msgs:
         if src not in (0x80, 0xC0) or addr not in ADDRESSES or len(data) != 8:
           continue
+        if lateral and ((addr == 0x399 and data[0] == 5) or
+                        (addr == 0x389 and data[4] == 0x26) or
+                        (addr == 0x659 and data[0] == 0x85)):
+          (self.active_rejected if src == 0xC0 else self.active_sent).add(addr)
         if src == 0xC0:
           self.rejected.add(addr)
           continue
@@ -27,7 +37,7 @@ class BuddyMonitor:
           self.items.add("lanes")
         if addr == 0x309 and data[0] == 16:
           self.items.add("lead")
-        if addr == 0x399 and data[0] == 3:
+        if addr == 0x399 and data[0] == 5:
           self.items.add("AP")
     now = time.monotonic()
     if now - self.start < 3:
@@ -37,6 +47,10 @@ class BuddyMonitor:
       result += " rejected " + " ".join(f"{a:X}" for a in sorted(self.rejected))
     else:
       result += " " + (" ".join(sorted(self.items)) or "no objects")
+    if self.lateral_seen:
+      result += " | LAT " + (" ".join(f"{a:X}" for a in sorted(self.active_sent)) or "none")
+      if self.active_rejected:
+        result += " rejected " + " ".join(f"{a:X}" for a in sorted(self.active_rejected))
     try:
       tmp = path.with_suffix(f".{os.getpid()}.tmp")
       tmp.write_text(result, encoding="ascii")
