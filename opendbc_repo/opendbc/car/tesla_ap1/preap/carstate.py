@@ -145,6 +145,7 @@ class PreApCarState(CarStateBase):
     if self._retrofit_saved:
       self.stalk_retrofit.latch()
     # Fresh posted limit for the SetSpeedLimit engage set (m/s, 0 = unknown). Read by the card on the enable edge.
+    self.buddy_metric = True
     self.buddy_limit = 0
     self.engage_limit_ms = 0.0
     # The posted and engage limits are worked out only when a frame they read arrives or a freshness window runs out
@@ -282,6 +283,7 @@ class PreApCarState(CarStateBase):
     # Cruise (DI) and gear
     cruise_state = self.can_define.dv["DI_state"]["DI_cruiseState"].get(int(cp.vl["DI_state"]["DI_cruiseState"]), None)
     speed_units = self.can_define.dv["DI_state"]["DI_speedUnits"].get(int(cp.vl["DI_state"]["DI_speedUnits"]), None)
+    self.buddy_metric = speed_units != "MPH"
     acc_enabled = cruise_state in ("ENABLED", "STANDSTILL", "OVERRIDE", "PRE_FAULT", "PRE_CANCEL")
     self.preap_di_cc_engaged = bool(acc_enabled)
     ret.accFaulted = cruise_state == "FAULT"

@@ -340,14 +340,28 @@ static bool tesla_preap_tx_hook(const CANPacket_t *msg) {
   const int addr = msg->addr;
 
   // MCU1 Buddy display only. An active icon requires a recent steering command and permission.
-  if (addr == 0x399) {
+  if ((addr == 0x399) || (addr == 0x389) || (addr == 0x659)) {
     const uint8_t *d = msg->data;
-    const bool active = (d[0] == 3U) && safety.controls_allowed && safety.tesla_preap_angle_active &&
+    const bool steering = safety.controls_allowed && safety.tesla_preap_angle_active &&
                         (safety_get_ts_elapsed(safety_ts, safety.tesla_preap_angle_active_ts) <= TESLA_PREAP_ANGLE_IDLE_US);
-    const uint8_t fleet = (d[1] > 0U) ? 1U : 0U;
-    const uint8_t checksum = (uint8_t)(0x9CU + d[0] + (2U * d[1]) + fleet + d[6]);
-    violation = ((d[0] != 1U) && !active) || (d[1] >= 30U) || (d[2] != d[1]) || (d[3] != 0U) ||
-                (d[4] != 0U) || (d[5] != fleet) || ((d[6] & 0xFU) != 0U) || (d[7] != checksum);
+    if (addr == 0x659) {
+      // Only the Buddy summary. No pedal, steering angle, steering enable or AP-disable request.
+      const bool idle = (d[0] == 2U) && (d[2] == 0x20U);
+      const bool engaged = steering && (d[0] == 0x83U) && (d[2] == 0x22U);
+      violation = (!idle && !engaged) || (d[1] > 250U) || (d[3] != 0x80U) || (d[4] > 250U) ||
+                  (d[5] > 31U) || (d[6] != 0U) || (d[7] != 0x40U);
+    } else if (addr == 0x389) {
+      const uint8_t check = (uint8_t)(0x8CU + d[0] + d[1] + d[3] + d[4] + d[5] + d[6]);
+      const bool state_ok = (d[4] == 0x25U) || (steering && (d[4] == 0x26U));
+      violation = (((uint32_t)d[0] + ((uint32_t)d[1] << 8)) > 783U) || (d[2] != 0U) || (d[3] != 4U) ||
+                  !state_ok || (d[5] != 128U) || ((d[6] & 15U) != 15U) || (d[7] != check);
+    } else {
+      const bool active = (d[0] == 3U) && steering;
+      const uint8_t fleet = (d[1] > 0U) ? 1U : 0U;
+      const uint8_t checksum = (uint8_t)(0x9CU + d[0] + (2U * d[1]) + fleet + d[6]);
+      violation = ((d[0] != 1U) && !active) || (d[1] >= 30U) || (d[2] != d[1]) || (d[3] != 0U) ||
+                  (d[4] != 0U) || (d[5] != fleet) || ((d[6] & 0xFU) != 0U) || (d[7] != checksum);
+    }
   }
 
   if (addr == 0x239) {
@@ -518,6 +532,8 @@ static safety_config tesla_preap_init_config(uint16_t param) {
 
   static const CanMsg TESLA_PREAP_TX_MSGS[] = {
     {0x399, 0, 8, .check_relay = false},  // MCU1 Buddy status
+    {0x389, 0, 8, .check_relay = false},  // MCU1 Buddy secondary status
+    {0x659, 0, 8, .check_relay = false},  // MCU1 Buddy summary
     {0x239, 0, 8, .check_relay = false},  // lane geometry
     {0x3A9, 0, 8, .check_relay = false},  // road markers
     {0x309, 0, 8, .check_relay = false},  // lead object

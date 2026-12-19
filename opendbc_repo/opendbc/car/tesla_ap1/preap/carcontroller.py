@@ -196,8 +196,10 @@ class PreApCarController(CarControllerBase):
       self.buddy_enabled = tinkla_buddy_enabled()
     if self.buddy_enabled or self.buddy.enabled:
       active = bool(CC.enabled and lat_active and self.ap1_cmd_deg is not None)
+      hud = getattr(CC, "hudControl", None)
+      cruise = float(getattr(hud, "setSpeed", 0.0)) if getattr(hud, "speedVisible", False) else 0.0
       frames = self.buddy.update(self.frame, self.buddy_enabled, active, getattr(CS, "buddy_limit", 0),
-                                 CS.out.vEgo, self.buddy_provider)
+                                 CS.out.vEgo, self.buddy_provider, cruise, getattr(CS, "buddy_metric", True))
       can_sends.extend(CanData(addr, data, CANBUS.chassis) for addr, data in frames)
 
     new_actuators = actuators.as_builder()

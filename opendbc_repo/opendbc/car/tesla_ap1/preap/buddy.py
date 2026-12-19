@@ -13,6 +13,27 @@ def buddy_status(limit: int, counter: int, active=False) -> bytes:
   return data + bytes((ic.tesla_checksum(0x399, data),))
 
 
+def buddy_summary(active, limit, speed, cruise, metric):
+  """Legacy MCU1 summary, 0x659. The steering and pedal enable bits stay clear."""
+  factor = 3.6 if metric else 3.6 / 1.609344
+
+  def digit(ms):
+    return int(ms * factor + 0.5) if math.isfinite(ms) and 0 <= ms * factor <= 250 else 0
+
+  # Unity packs the low five bits of the physical sign in this legacy field.
+  # The full sign is transmitted separately in 0x399.
+  return bytes((0x83 if active else 2, digit(speed), 0x22 if active else 0x20, 0x80,
+                digit(cruise), limit & 31 if 0 < limit < 150 else 0, 0, 0x40))
+
+
+def buddy_status2(active, cruise, counter):
+  # Pre-AP Unity DAS_status2 uses 0.2 mph per step, unlike the AP1 DBC (0.4).
+  raw = round(cruise * 3.6 / 1.609344 / 0.2) if 0 < cruise <= 70 else 0
+  # ACC target report, curve state, zero offset, no collision alert.
+  data = bytes((raw & 255, raw >> 8, 0, 4, 0x26 if active else 0x25, 128, ((counter & 15) << 4) | 15))
+  return data + bytes((ic.tesla_checksum(0x389, data),))
+
+
 def lane_frames(model, counter):
   """DAS_lanes and road-marking telemetry. Clear each side independently."""
   left = right = False
@@ -80,13 +101,19 @@ class BuddyDisplay:
     self.active = False
     self.counter = 0
 
-  def update(self, frame, enabled, active, limit, speed, provider):
+  def update(self, frame, enabled, active, limit, speed, provider, cruise=0.0, metric=True):
     frames = []
     active = bool(enabled and active)
     clearing = self.enabled and not enabled
-    if enabled != self.enabled or active != self.active or (enabled and frame % 50 == 0):
+    changed = enabled != self.enabled or active != self.active
+    if not enabled:
+      limit = speed = cruise = 0
+    if changed or (enabled and frame % 50 == 0):
       frames.append((0x399, buddy_status(limit if enabled else 0, self.counter, active)))
+      frames.append((0x389, buddy_status2(active, cruise, self.counter)))
       self.counter = (self.counter + 1) % 16
+    if changed or (enabled and frame % 10 == 0):
+      frames.append((0x659, buddy_summary(active, limit, speed, cruise, metric)))
     self.enabled = enabled
     self.active = active
     if clearing or (enabled and frame % 10 == 0):

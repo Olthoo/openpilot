@@ -131,7 +131,10 @@ class Car:
       from openpilot.selfdrive.car import preap_aol
       preap_aol.install(self.CP)   # Pre-AP double pull rides AOL only while the AOL lane says it may; nothing is enabled here
     self.buddy_sm = None
+    self.buddy_monitor = None
     if self.CP.carFingerprint == "TESLA_PREAP_MODELS" and self.CI.CC is not None:
+      from openpilot.selfdrive.car.buddy_monitor import BuddyMonitor
+      self.buddy_monitor = BuddyMonitor()
       self.CI.CC.buddy_provider = self._buddy_inputs
     self.ap1_model = None
     if self.CP.brand == "tesla_ap1" and self.CP.carFingerprint != "TESLA_PREAP_MODELS" and self.CI.CC is not None:
@@ -439,6 +442,8 @@ class Car:
     cross-check: blocked frames whose echo never came are passed on (fail-safe) unless an own 0x560 was sent nearby (logged)."""
     from opendbc.car.tesla_ap1.preap.panda_link import LinkInput, scan_echoes
     echoes = scan_echoes(can_list)
+    if getattr(self, "buddy_monitor", None) is not None and getattr(self.CI.CC, "buddy_enabled", False):
+      self.buddy_monitor.update(can_list)
     valid = bool(self.sm.valid["pandaStates"])
     pss = list(self.sm["pandaStates"]) if self.sm.seen["pandaStates"] else []
     sample = self.sm.logMonoTime["pandaStates"]

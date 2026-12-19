@@ -17,6 +17,7 @@ PANDA_FIRMWARE = "PreApPandaFirmware"
 LONG = "DisableOpenpilotLongitudinal"
 CLUSTER = "EnableICIntegration"
 BUDDY = "TinklaBuddy"
+BUDDY_STATUS = "PreApBuddyStatus"
 REGEN = "RegenComfortBrake"
 X_LONG = "AP1XOpenpilotLong"
 SIDE_CHECK = "AP1LeadSideCheck"
@@ -328,6 +329,8 @@ class VehicleSettings:
     if key in (RADAR_READ_VIN, RADAR_DONOR_TYPE, RADAR_EPAS_TYPE, RADAR_DONOR_VIN, RADAR_FLIP, RADAR_OFFSET):
       from opendbc.car.tesla_ap1.preap import params as preap_params
       return is_preap(cp) and preap_params.get_bool(RADAR)
+    if key == BUDDY_STATUS:
+      return is_preap(cp) and self.read(BUDDY)
     if key in (BUILD_INFO, PANDA_FIRMWARE):
       return is_preap(cp)              # read-only support info: shown for every Pre-AP car, pedal longitudinal on or off
     if key in (PEDAL_STATUS, PEDAL_CALIBRATE, PEDAL_EMERGENCY):
@@ -958,9 +961,14 @@ def create_vehicle_settings_layout(params=None):
                                           lambda: tr(self.model.drive_description()),
                                           callback=self.model.next_drive_height, enabled=lambda: self.model.enabled(AUTO_HEIGHT_DRIVE))
       attach_help(self.drive_height_row, AUTO_HEIGHT_DRIVE)
+      buddy_row = text_item(lambda: tr("Buddy CAN"), self._buddy_status,
+                            lambda: tr("Panda confirmations over three seconds. 6/6 means all six message types were sent. "
+                                       "Lanes, lead and AP indicate active data. This does not confirm reception by the Buddy."))
       ordered = {}
       for key, row in self.rows.items():
         ordered[key] = row
+        if key == BUDDY:
+          ordered[BUDDY_STATUS] = buddy_row
         if key == AUTO_HEIGHT:
           ordered[AUTO_HEIGHT_PARK] = self.park_height_row
           ordered[AUTO_HEIGHT_DRIVE] = self.drive_height_row
@@ -978,6 +986,15 @@ def create_vehicle_settings_layout(params=None):
       if time.monotonic() - t > 0.5:
         text = self.model.pedal_status()
         self._status_cache = (time.monotonic(), text)
+      return text
+
+    def _buddy_status(self):
+      import time
+      from openpilot.selfdrive.car.buddy_monitor import last_status
+      t, text = getattr(self, "_buddy_cache", (0.0, ""))
+      if time.monotonic() - t > 1.0:
+        text = last_status()
+        self._buddy_cache = (time.monotonic(), text)
       return text
 
     def _panda_firmware(self):

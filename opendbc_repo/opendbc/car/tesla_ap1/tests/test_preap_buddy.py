@@ -67,3 +67,18 @@ def test_bad_provider_clears_scene_and_keeps_status():
   frames = dict(BuddyDisplay().update(0, True, False, 50, 20, broken))
   assert frames[0x399][1] == 10
   assert frames[0x239][6] == 0 and frames[0x309] == bytes(8)
+
+
+def test_unity_summary_status_and_clearing():
+  display = BuddyDisplay()
+  first = dict(display.update(0, True, True, 80, 20, None, 25, True))
+  assert set(first) == {0x239, 0x309, 0x389, 0x399, 0x3A9, 0x659}
+  assert first[0x659] == bytes((0x83, 72, 0x22, 128, 90, 16, 0, 64))
+  assert first[0x389][-1] == ic.tesla_checksum(0x389, first[0x389])
+  assert int.from_bytes(first[0x389][:2], "little") == 280
+  imperial = dict(display.update(10, True, True, 45, 20, None, 25, False))
+  assert imperial[0x659][1] == 45 and imperial[0x659][4] == 56
+  off = dict(display.update(11, False, False, 80, 20, None, 25))
+  assert off[0x659] == bytes((2, 0, 32, 128, 0, 0, 0, 64))
+  assert off[0x389][:2] == bytes(2)
+  assert not display.update(20, False, False, 0, 0, None)

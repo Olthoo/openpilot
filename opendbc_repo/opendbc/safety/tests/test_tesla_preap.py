@@ -353,6 +353,23 @@ class TestPreapTx(PreapCase):
       data[0] ^= 1 << invalid_bit
       self.assertFalse(self.tx(pkt(addr, data)))
 
+  def test_buddy_summary_and_secondary_status(self):
+    from opendbc.car.tesla_ap1.preap.buddy import buddy_status2, buddy_summary
+    summary = buddy_summary(False, 80, 20, 25, True)
+    secondary = buddy_status2(False, 25, 1)
+    for address, payload in ((0x659, summary), (0x389, secondary)):
+      self.assertTrue(self.tx(pkt(address, payload)))
+      for bus in (1, 2):
+        self.assertFalse(self.tx(pkt(address, payload, bus)))
+      self.assertFalse(self.tx(pkt(address, payload[:-1])))
+    self.assertFalse(self.tx(pkt(0x659, buddy_summary(True, 80, 20, 25, True))))
+    self.assertFalse(self.tx(pkt(0x389, buddy_status2(True, 25, 1))))
+    for idx, bit in ((5, 32), (5, 128), (6, 1), (7, 128)):
+      bad = bytearray(summary)
+      bad[idx] ^= bit
+      self.assertFalse(self.tx(pkt(0x659, bad)))
+    self.assertFalse(self.tx(pkt(0x389, secondary[:-1] + bytes([secondary[-1] ^ 1]))))
+
   def test_buddy_sign_payload(self):
     from opendbc.car.tesla_ap1.preap.buddy import buddy_status
     for limit in (0, 45, 80, 130):
